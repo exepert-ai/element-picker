@@ -22,6 +22,11 @@ Used only while compiling (procedural macros, not in the exe): serde_derive,
 windows-implement, windows-interface, proc-macro2, quote, syn and
 unicode-ident (MIT OR Apache-2.0; unicode-ident also Unicode-3.0).
 
+Used only by the tests (a dev-dependency, never in the exe): the
+`jsonschema` crate and the crates it pulls in (see `Cargo.lock`), which check
+the records against `schema/pick.schema.json`. CI also installs the Python
+`jsonschema` package (pinned) for its command-line smoke test.
+
 ## MIT License
 
 The crates above are licensed under the MIT License, with these copyright
