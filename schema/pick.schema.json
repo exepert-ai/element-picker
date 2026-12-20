@@ -5,71 +5,214 @@
   "description": "One picked UI element: a web page's DOM element (source web) or a Windows control read through UI Automation (source windows or rune). Written by element-picker-core, js/picker.js and the element-picker app.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "source", "element", "label", "path", "attributes", "styles", "rect", "context", "notes", "picked_at"],
+  "required": [
+    "version",
+    "source",
+    "element",
+    "label",
+    "path",
+    "attributes",
+    "styles",
+    "rect",
+    "context",
+    "notes",
+    "picked_at"
+  ],
   "properties": {
-    "version": { "const": 1, "description": "The record's layout version." },
-    "source": { "enum": ["web", "windows", "rune"] },
-    "element": { "type": "string", "minLength": 1, "description": "Tag name (web, lower case) or UI Automation control type (Windows)." },
-    "name": { "type": "string", "description": "Accessible name, trimmed." },
-    "role": { "type": "string", "description": "ARIA role, explicit or implied (web)." },
-    "text": { "type": "string", "description": "Visible text, whitespace collapsed, trimmed to 200 characters (web)." },
-    "label": { "type": "string", "minLength": 1, "description": "The short tag shown to people: <button> or Button \"Save\"." },
+    "version": {
+      "const": 1,
+      "description": "The record's layout version."
+    },
+    "source": {
+      "enum": [
+        "web",
+        "windows",
+        "rune"
+      ]
+    },
+    "element": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Tag name (web, lower case) or UI Automation control type (Windows)."
+    },
+    "name": {
+      "type": "string",
+      "description": "Accessible name, trimmed, at most 200 characters.",
+      "maxLength": 200
+    },
+    "role": {
+      "type": "string",
+      "description": "ARIA role, explicit or implied (web)."
+    },
+    "text": {
+      "type": "string",
+      "description": "Visible text, whitespace collapsed, at most 200 characters (web).",
+      "maxLength": 200
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The short tag shown to people: <button> or Button \"Save\"."
+    },
     "path": {
       "type": "array",
-      "items": { "type": "string" },
-      "description": "From the root to the element. Web: CSS selector steps, with #shadow-root and #document markers. Windows: ControlType \"Name\" #AutomationId steps from the top-level window."
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "description": "From the root to the element. Web: CSS selector steps, with #shadow-root and #document markers. Windows: ControlType \"Name\" #AutomationId steps from the top-level window.",
+      "maxItems": 64
     },
-    "attributes": { "$ref": "#/$defs/pairs", "description": "Attributes in document order (web) or UI Automation properties (Windows)." },
-    "styles": { "$ref": "#/$defs/pairs", "description": "Computed styles in the documented order (web); empty for native picks." },
+    "attributes": {
+      "$ref": "#/$defs/pairs",
+      "maxProperties": 64,
+      "description": "Attributes in document order (web) or UI Automation properties (Windows). At most 64, names up to 200 characters, values up to 1000."
+    },
+    "styles": {
+      "$ref": "#/$defs/pairs",
+      "description": "Computed styles in the documented order (web); empty for native picks. Values up to 1000 characters."
+    },
     "rect": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["top", "left", "width", "height", "space"],
+      "required": [
+        "top",
+        "left",
+        "width",
+        "height",
+        "space"
+      ],
       "properties": {
-        "top": { "type": "number" },
-        "left": { "type": "number" },
-        "width": { "type": "number" },
-        "height": { "type": "number" },
-        "space": { "enum": ["viewport", "screen"], "description": "viewport: CSS px from the top page's viewport; screen: physical px of the virtual desktop." }
+        "top": {
+          "type": "number"
+        },
+        "left": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "space": {
+          "enum": [
+            "viewport",
+            "screen"
+          ],
+          "description": "viewport: CSS px from the top page's viewport; screen: physical px of the virtual desktop."
+        }
       }
     },
     "context": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "url": { "type": "string" },
-        "title": { "type": "string" },
-        "frame_url": { "type": "string" },
+        "url": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "The page's URL. By default query values and the fragment are removed (keys kept)."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "frame_url": {
+          "type": "string",
+          "maxLength": 2000
+        },
         "viewport": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["width", "height"],
-          "properties": { "width": { "type": "number" }, "height": { "type": "number" } }
+          "required": [
+            "width",
+            "height"
+          ],
+          "properties": {
+            "width": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            }
+          }
         },
-        "device_pixel_ratio": { "type": "number" },
-        "window_title": { "type": "string" },
-        "process": { "type": "string" },
-        "pid": { "type": "integer", "minimum": 0 },
-        "framework": { "type": "string" }
+        "device_pixel_ratio": {
+          "type": "number"
+        },
+        "window_title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "process": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "framework": {
+          "type": "string"
+        }
       }
     },
     "component": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["framework"],
+      "required": [
+        "framework"
+      ],
       "properties": {
-        "framework": { "type": "string" },
-        "name": { "type": "string" },
-        "file": { "type": "string" },
-        "line": { "type": "integer", "minimum": 0 },
-        "column": { "type": "integer", "minimum": 0 }
+        "framework": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "file": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
-    "html": { "type": "string", "description": "outerHTML, trimmed to 1500 characters (web)." },
-    "notes": { "type": "array", "items": { "type": "string" } },
-    "picked_at": { "type": "string", "format": "date-time" }
+    "html": {
+      "type": "string",
+      "description": "outerHTML, at most 1500 characters, with form values hidden (web).",
+      "maxLength": 1500
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 400
+      },
+      "maxItems": 16
+    },
+    "picked_at": {
+      "type": "string",
+      "format": "date-time"
+    }
   },
   "$defs": {
-    "pairs": { "type": "object", "additionalProperties": { "type": "string" } }
+    "pairs": {
+      "type": "object",
+      "propertyNames": {
+        "maxLength": 200
+      },
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 1000
+      }
+    }
   }
 }

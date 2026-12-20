@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Modal dialog fixture</title>
+<style>
+  body { margin: 0; padding: 24px; font-family: Arial, sans-serif; }
+  dialog { padding: 24px; border: 2px solid rgb(0, 0, 0); }
+  #inside { font-size: 16px; color: rgb(200, 0, 0); padding: 8px 16px; }
+</style>
+</head>
+<body>
+<button id="behind" type="button">Behind the dialog</button>
+<dialog id="d"><p>A modal dialog</p><button id="inside" type="button">Inside the dialog</button></dialog>
+<script>
+  document.getElementById('d').showModal();
+  window.__clicks = 0;
+  document.addEventListener('click', function () { window.__clicks++; });
+  window.__fixtureReady = true;
+</script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hostile DOM fixture</title>
+<style>
+  body { margin: 0; padding: 24px; font-family: Arial, sans-serif; }
+  form.f { padding: 30px; border: 2px solid rgb(120, 120, 120); width: 420px; background: rgb(250, 250, 240); }
+  #trap { margin-top: 20px; padding: 12px; width: 200px; color: rgb(10, 20, 30); }
+  svg { margin-top: 20px; }
+</style>
+</head>
+<body>
+<!-- Named controls shadow the form's own methods and properties. -->
+<form id="hostile" class="f">
+  <input name="getAttribute" value="x">
+  <input name="ownerDocument">
+  <input name="attributes">
+  <input name="tagName">
+  <input name="localName">
+  <input name="children">
+  <input name="parentNode">
+  <input name="getBoundingClientRect">
+</form>
+<div id="trap" class="trap">A div whose own properties throw</div>
+<svg width="200" height="60"><rect class="shape wide" x="0" y="0" width="200" height="60" fill="rgb(0, 128, 0)"></rect></svg>
+<script>
+  // Properties defined on the element itself that throw when read.
+  var trap = document.getElementById('trap');
+  ['localName', 'textContent', 'innerText', 'attributes', 'getAttribute', 'getBoundingClientRect', 'parentNode', 'ownerDocument'].forEach(function (k) {
+    Object.defineProperty(trap, k, { get: function () { throw new Error('hostile ' + k); } });
+  });
+  window.__clicks = 0;
+  document.addEventListener('click', function () { window.__clicks++; });
+  window.__fixtureReady = true;
+</script>
+</body>
+</html>

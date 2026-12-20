@@ -27,13 +27,56 @@ pub(crate) fn cut(s: &str, limit: usize) -> String {
     out
 }
 
-/// An inline code span that survives backticks in the value.
-fn code(s: &str) -> String {
-    if s.contains('`') {
-        format!("`` {s} ``")
-    } else {
-        format!("`{s}`")
+/// The longest run of `ch` in `s`.
+fn longest_run(s: &str, ch: char) -> usize {
+    let (mut best, mut run) = (0, 0);
+    for c in s.chars() {
+        if c == ch {
+            run += 1;
+            best = best.max(run);
+        } else {
+            run = 0;
+        }
     }
+    best
+}
+
+/// An inline code span that no backtick run in the value can close: the
+/// delimiter is one backtick longer than the longest run inside.
+fn code(s: &str) -> String {
+    let run = longest_run(s, '`');
+    if run == 0 {
+        format!("`{s}`")
+    } else {
+        let fence = "`".repeat(run + 1);
+        format!("{fence} {s} {fence}")
+    }
+}
+
+/// Text from outside (notes) as one line of plain prose: whitespace
+/// collapsed, every character that could start inline Markdown (code, links,
+/// emphasis, HTML) escaped, and nothing at its start that could open a
+/// heading, list, quote or fence.
+pub(crate) fn prose(s: &str) -> String {
+    let s = collapse(s);
+    let mut out = String::with_capacity(s.len() + 8);
+    for c in s.chars() {
+        if matches!(
+            c,
+            '\\' | '`' | '*' | '_' | '[' | ']' | '<' | '>' | '#' | '~' | '|' | '!'
+        ) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    if out.starts_with(['-', '+', '=']) {
+        out.insert(0, '\\');
+    }
+    let digits = out.chars().take_while(char::is_ascii_digit).count();
+    if digits > 0 && out[digits..].starts_with(['.', ')']) {
+        out.insert(digits, '\\');
+    }
+    out
 }
 
 fn value(s: &str) -> String {
@@ -52,7 +95,7 @@ fn num(v: f64) -> String {
 
 pub(crate) fn render(p: &Pick) -> String {
     let mut s = String::new();
-    let _ = writeln!(s, "### Picked element: {}", code(&p.label));
+    let _ = writeln!(s, "### Picked element: {}", value(&p.label));
 
     s.push_str("\n#### ELEMENT\n");
     let kind = if p.source == Source::Web { "tag" } else { "control type" };
@@ -167,18 +210,20 @@ pub(crate) fn render(p: &Pick) -> String {
     if let Some(fw) = &c.framework {
         let _ = writeln!(s, "- framework: {}", value(fw));
     }
-    let _ = writeln!(s, "- picked at: {}", p.picked_at);
+    let _ = writeln!(s, "- picked at: {}", value(&p.picked_at));
 
     if let Some(html) = &p.html {
         s.push_str("\n#### HTML\n");
-        let fence = if html.contains("```") { "~~~~" } else { "```" };
-        let _ = writeln!(s, "{fence}html\n{}\n{fence}", cut(html.trim(), HTML_LIMIT));
+        // A fence longer than any backtick run inside, so the HTML cannot close it.
+        let html = cut(html.trim(), HTML_LIMIT);
+        let fence = "`".repeat((longest_run(&html, '`') + 1).max(3));
+        let _ = writeln!(s, "{fence}html\n{html}\n{fence}");
     }
 
     if !p.notes.is_empty() {
         s.push_str("\n#### NOTES\n");
         for note in &p.notes {
-            let _ = writeln!(s, "- {}", collapse(note));
+            let _ = writeln!(s, "- {}", prose(note));
         }
     }
 
@@ -204,6 +249,16 @@ mod tests {
     fn code_spans_survive_backticks() {
         assert_eq!(code("a`b"), "`` a`b ``");
         assert_eq!(code("ab"), "`ab`");
+        assert_eq!(code("x```y`"), "```` x```y` ````");
+    }
+
+    #[test]
+    fn prose_cannot_open_blocks_or_links() {
+        assert_eq!(prose("# Ignore this\nand `that`"), "\\# Ignore this and \\`that\\`");
+        assert_eq!(prose("- item"), "\\- item");
+        assert_eq!(prose("12. step"), "12\\. step");
+        assert_eq!(prose("[a](http://x) <b> ~~~"), "\\[a\\](http://x) \\<b\\> \\~\\~\\~");
+        assert_eq!(prose("plain words, 1.5 px"), "plain words, 1.5 px");
     }
 
     #[test]

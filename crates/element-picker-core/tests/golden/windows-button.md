@@ -26,6 +26,6 @@
 - window: `Fixture`
 - process: `uia-fixture.exe` (pid 4242)
 - framework: `Win32`
-- picked at: 2026-12-20T09:32:00.000Z
+- picked at: `2026-12-20T09:32:00.000Z`
 
 _Values over 200 characters are cut and end with …; HTML is cut at 1500 characters._

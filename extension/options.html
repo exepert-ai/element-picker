@@ -19,8 +19,12 @@
   <label><input type="radio" name="format" value="markdown"> Markdown, for an AI agent's prompt</label>
   <label><input type="radio" name="format" value="json"> JSON, the Pick record itself</label>
 </fieldset>
+<fieldset style="margin-top: 12px">
+  <legend>URLs</legend>
+  <label><input type="checkbox" id="keepQuery"> Keep query values and the fragment (they can hold tokens)</label>
+</fieldset>
 <div id="saved"></div>
-<p>Start a pick with the toolbar button or Alt+Shift+C (change it at edge://extensions/shortcuts or chrome://extensions/shortcuts). The card by the element copies either form at any time.</p>
+<p>Start a pick with the toolbar button or Alt+Shift+C (change it at edge://extensions/shortcuts or chrome://extensions/shortcuts). The card by the element copies either form at any time. Settings stay on this computer (chrome.storage.local).</p>
 <script src="options.js"></script>
 </body>
 </html>

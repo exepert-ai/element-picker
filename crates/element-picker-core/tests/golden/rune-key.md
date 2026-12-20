@@ -24,6 +24,6 @@
 - window: `Workspace`
 - process: `workspace.exe` (pid 77)
 - framework: `Rune`
-- picked at: 2026-12-20T09:33:00.000Z
+- picked at: `2026-12-20T09:33:00.000Z`
 
 _Values over 200 characters are cut and end with …; HTML is cut at 1500 characters._

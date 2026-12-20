@@ -31,7 +31,7 @@
 - page title: `Settings`
 - url: `http://127.0.0.1:8000/settings`
 - viewport: 1280 × 720 CSS px, device pixel ratio 1.25
-- picked at: 2026-12-20T09:30:00.250Z
+- picked at: `2026-12-20T09:30:00.250Z`
 
 #### HTML
 ```html

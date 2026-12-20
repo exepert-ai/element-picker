@@ -3,7 +3,7 @@
   "source": "web",
   "element": "span",
   "name": "Ready `now`",
-  "text": "Ready `now` and a very long trailing sentence that keeps going past the two hundred character limit so that the renderer has to cut it, which is the whole point of this particular fixture, yes, still going on",
+  "text": "Ready `now`",
   "label": "<span>",
   "path": [
     "html",
@@ -15,7 +15,8 @@
   ],
   "attributes": {
     "class": "badge",
-    "title": "x\n  y"
+    "title": "x\n  y",
+    "data-long": "Ready `now` and a very long trailing sentence that keeps going past the two hundred character limit so that the renderer has to cut it, which is the whole point of this particular fixture, yes, still going on"
   },
   "styles": {
     "color": "rgb(0, 0, 0)"

@@ -109,3 +109,46 @@ fn markdown_sections_are_in_order() {
         }
     }
 }
+
+/// `tests/limits/over-input.json` is over every limit; `apply_limits` must
+/// turn it into `over-output.json` (`picker.js`'s `applyLimits` is checked
+/// against the same pair).
+#[test]
+fn limits_cut_and_say_so() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/limits");
+    let input = read(&dir.join("over-input.json"));
+    assert!(
+        Pick::from_json(&input).is_err(),
+        "from_json refuses an over-limit record"
+    );
+    let mut pick: Pick = serde_json::from_str(&input).unwrap();
+    assert!(pick.apply_limits());
+    let out = pick.to_json() + "\n";
+    let out_path = dir.join("over-output.json");
+    if std::env::var_os("UPDATE_GOLDEN").is_some() {
+        fs::write(&out_path, &out).unwrap();
+    }
+    assert_eq!(out, read(&out_path), "run UPDATE_GOLDEN=1 cargo test");
+    let back = Pick::from_json(&out).expect("the cut record is within its limits");
+    assert!(!back.clone().apply_limits());
+    let note = back.notes.last().unwrap();
+    for what in [
+        "name/text/title 200",
+        "64 attributes",
+        "64 path steps",
+        "URL 2000",
+        "HTML 1500",
+        "16 notes",
+        "component file 500",
+    ] {
+        assert!(note.contains(what), "{what} in {note}");
+    }
+}
+
+#[test]
+fn other_versions_are_refused() {
+    let text = read(&golden_cases()[0]).replacen("\"version\": 1", "\"version\": 2", 1);
+    assert!(Pick::from_json(&text).unwrap_err().contains("version 2"));
+    let no_notes = read(&golden_cases()[0]).replace("  \"notes\": [],\n", "");
+    assert!(Pick::from_json(&no_notes).is_err(), "notes is required");
+}

@@ -12,6 +12,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod limits;
 mod markdown;
 mod num;
 mod pairs;
@@ -141,7 +142,8 @@ pub struct Component {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pick {
-    /// Always [`FORMAT_VERSION`].
+    /// Always [`FORMAT_VERSION`]; any other value is refused when reading.
+    #[serde(deserialize_with = "version_one")]
     pub version: u32,
     pub source: Source,
     /// The tag name (web, lower case) or the control type (Windows, such as `Button`).
@@ -176,7 +178,6 @@ pub struct Pick {
     pub html: Option<String>,
     /// Things the picker could not see, such as a cross-origin frame or a
     /// closed shadow root.
-    #[serde(default)]
     pub notes: Vec<String>,
     /// When the pick was made, RFC 3339 in UTC.
     pub picked_at: String,
@@ -231,9 +232,19 @@ impl Pick {
         serde_json::to_string(self).expect("a Pick always serializes")
     }
 
-    /// Reads a record written by [`Pick::to_json`] or `picker.js`.
-    pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(json)
+    /// Reads a record written by [`Pick::to_json`] or `picker.js`. Refuses
+    /// one that is over the record's [`limits`] (the schema's maxLength,
+    /// maxItems and maxProperties), as a schema validator would.
+    pub fn from_json(json: &str) -> Result<Self, String> {
+        let pick: Pick = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        let mut cut = pick.clone();
+        if cut.apply_limits() {
+            return Err(format!(
+                "the record is over its limits ({})",
+                cut.notes.last().map(String::as_str).unwrap_or("")
+            ));
+        }
+        Ok(pick)
     }
 
     /// A compact Markdown block meant to be pasted into an AI agent's prompt.
@@ -243,6 +254,17 @@ impl Pick {
     /// block says so.
     pub fn to_markdown(&self) -> String {
         markdown::render(self)
+    }
+}
+
+fn version_one<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    let v = u32::deserialize(d)?;
+    if v == FORMAT_VERSION {
+        Ok(v)
+    } else {
+        Err(serde::de::Error::custom(format!(
+            "unsupported Pick version {v} (this reader knows {FORMAT_VERSION})"
+        )))
     }
 }
 

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sensitive values fixture</title>
+<style>
+  body { margin: 0; padding: 24px; font-family: Arial, sans-serif; }
+  form { padding: 16px; border: 1px solid #999; width: 360px; }
+  input, textarea { display: block; margin: 8px 0; width: 300px; font-size: 14px; }
+</style>
+</head>
+<body>
+<form id="login" action="/login">
+  <input type="hidden" name="csrf" value="tok-123-secret">
+  <label for="user">User</label>
+  <input id="user" type="text" name="user" value="typed-before-load">
+  <label for="pw">Password</label>
+  <input id="pw" type="password" name="pw" value="hunter2-secret">
+  <textarea id="msg" name="msg">textarea-secret</textarea>
+  <input id="go" type="submit" value="Sign in">
+</form>
+<script>
+  window.__clicks = 0;
+  document.addEventListener('click', function (e) { window.__clicks++; e.preventDefault(); });
+  window.__fixtureReady = true;
+</script>
+</body>
+</html>

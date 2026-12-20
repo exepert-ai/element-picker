@@ -3,7 +3,7 @@
 #### ELEMENT
 - tag: `span`
 - name: `` Ready `now` ``
-- text: `` Ready `now` and a very long trailing sentence that keeps going past the two hundred character limit so that the renderer has to cut it, which is the whole point of this particular fixture, yes, still… ``
+- text: `` Ready `now` ``
 - source: web page
 
 #### PATH
@@ -12,6 +12,7 @@
 #### ATTRIBUTES
 - `class`: `badge`
 - `title`: `x y`
+- `data-long`: `` Ready `now` and a very long trailing sentence that keeps going past the two hundred character limit so that the renderer has to cut it, which is the whole point of this particular fixture, yes, still… ``
 
 #### COMPUTED STYLES
 - `color`: `rgb(0, 0, 0)`
@@ -28,14 +29,14 @@
 - page title: `Shadow`
 - url: `http://127.0.0.1:8000/shadow.html`
 - framework: `react`
-- picked at: 2026-12-20T09:31:00.000Z
+- picked at: `2026-12-20T09:31:00.000Z`
 
 #### HTML
-~~~~html
+````html
 <span class="badge">```Ready```</span>
-~~~~
+````
 
 #### NOTES
-- The element is inside an open shadow root of <status-card>.
+- The element is inside an open shadow root of \<status-card\>.
 
 _Values over 200 characters are cut and end with …; HTML is cut at 1500 characters._

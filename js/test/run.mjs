@@ -58,7 +58,9 @@ function validate(schema, value, at = '$', root = schema) {
   const errors = [];
   if (schema.$ref) {
     const name = schema.$ref.replace('#/$defs/', '');
-    return validate(root.$defs[name], value, at, root);
+    const rest = { ...schema };
+    delete rest.$ref;
+    return [...validate(root.$defs[name], value, at, root), ...validate(rest, value, at, root)];
   }
   const type = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
   if ('const' in schema && value !== schema.const) errors.push(`${at}: should be ${JSON.stringify(schema.const)}`);
@@ -68,6 +70,10 @@ function validate(schema, value, at = '$', root = schema) {
     if (!good) return [`${at}: should be ${schema.type}, is ${type}`];
   }
   if (type === 'string' && schema.minLength && value.length < schema.minLength) errors.push(`${at}: too short`);
+  if (type === 'string' && 'maxLength' in schema && Array.from(value).length > schema.maxLength) errors.push(`${at}: longer than ${schema.maxLength}`);
+  if (type === 'array' && 'maxItems' in schema && value.length > schema.maxItems) errors.push(`${at}: more than ${schema.maxItems} items`);
+  if (type === 'object' && 'maxProperties' in schema && Object.keys(value).length > schema.maxProperties) errors.push(`${at}: more than ${schema.maxProperties} properties`);
+  if (type === 'object' && schema.propertyNames) for (const k of Object.keys(value)) errors.push(...validate(schema.propertyNames, k, `${at}[${JSON.stringify(k)}]`, root));
   if (type === 'number' && 'minimum' in schema && value < schema.minimum) errors.push(`${at}: below ${schema.minimum}`);
   if (type === 'object') {
     for (const k of schema.required || []) if (!(k in value)) errors.push(`${at}: missing ${k}`);
@@ -109,6 +115,13 @@ function offlineTests() {
     }
     ok(validate(SCHEMA, pick).length === 0, `${file}: valid against the schema`, validate(SCHEMA, pick));
   }
+  const limitsDir = path.join(REPO, 'crates', 'element-picker-core', 'tests', 'limits');
+  const over = JSON.parse(readLf(path.join(limitsDir, 'over-input.json')));
+  ok(validate(SCHEMA, over).length > 0, 'the over-limit input is invalid against the schema');
+  const cutDown = api.applyLimits(over);
+  ok(api.toJSON(cutDown) + '\n' === readLf(path.join(limitsDir, 'over-output.json')), 'applyLimits gives the same record as Pick::apply_limits');
+  ok(validate(SCHEMA, cutDown).length === 0, 'the cut record is valid', validate(SCHEMA, cutDown));
+
   console.log('the extension asks for no more than it needs');
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO, 'extension', 'manifest.json'), 'utf8'));
   ok(manifest.manifest_version === 3, 'Manifest V3');
@@ -395,6 +408,69 @@ const CASES = [
       component: { framework: 'svelte', name: 'Nav', file: 'src/lib/Nav.svelte', line: 3, column: 2 },
     },
   },
+  {
+    name: 'hostile DOM: a form whose controls shadow its methods',
+    page: 'hostile.html',
+    rect: `Element.prototype.getBoundingClientRect.call(document.getElementById('hostile'))`,
+    point: `(() => { const b = Element.prototype.getBoundingClientRect.call(document.getElementById('hostile')); return { x: b.left + 8, y: b.top + 8 }; })()`,
+    expect: {
+      element: 'form', role: 'form', path: ['html', 'body', 'form#hostile.f'],
+      attributes: { id: 'hostile', class: 'f' },
+      styles: { width: '420px', backgroundColor: 'rgb(250, 250, 240)', display: 'block' },
+      htmlStarts: '<form id="hostile" class="f">',
+    },
+  },
+  {
+    name: 'hostile DOM: an element whose own properties throw',
+    page: 'hostile.html',
+    rect: `Element.prototype.getBoundingClientRect.call(document.getElementById('trap'))`,
+    expect: {
+      element: 'div', text: 'A div whose own properties throw', path: ['html', 'body', 'div#trap.trap'],
+      attributes: { id: 'trap', class: 'trap' }, styles: { color: 'rgb(10, 20, 30)', width: '200px', display: 'block' },
+    },
+  },
+  {
+    name: 'hostile DOM: SVG, where className is an object',
+    page: 'hostile.html',
+    rect: `document.querySelector('rect').getBoundingClientRect()`,
+    expect: {
+      element: 'rect', path: ['html', 'body', 'svg', 'rect.shape.wide'],
+      styles: { display: 'inline', width: '200px' },
+    },
+  },
+  {
+    name: 'sensitive: a password field',
+    page: 'sensitive.html',
+    rect: `document.getElementById('pw').getBoundingClientRect()`,
+    expect: {
+      element: 'input', role: 'textbox', name: 'Password', path: ['html', 'body', 'form#login', 'input#pw'],
+      attributes: { id: 'pw', type: 'password', name: 'pw', value: '[hidden by element-picker]' },
+      styles: { fontSize: '14px' }, excludes: ['hunter2'], note: 'Form values are hidden',
+    },
+  },
+  {
+    name: 'sensitive: a form holding a hidden token, a text field and a textarea',
+    page: 'sensitive.html',
+    rect: `document.getElementById('login').getBoundingClientRect()`,
+    point: `(() => { const b = document.getElementById('login').getBoundingClientRect(); return { x: b.left + 6, y: b.top + 6 }; })()`,
+    expect: {
+      element: 'form', path: ['html', 'body', 'form#login'], styles: { width: '360px' },
+      excludes: ['tok-123', 'hunter2', 'textarea-secret', 'typed-before-load'], note: 'Form values are hidden',
+      htmlStarts: '<form id="login" action="/login">',
+    },
+  },
+  {
+    name: 'sensitive: a textarea gives no text',
+    page: 'sensitive.html',
+    rect: `document.getElementById('msg').getBoundingClientRect()`,
+    expect: { element: 'textarea', role: 'textbox', path: ['html', 'body', 'form#login', 'textarea#msg'], styles: { fontSize: '14px' }, excludes: ['textarea-secret'] },
+  },
+  {
+    name: 'a modal dialog: the picker works above it',
+    page: 'dialog.html',
+    rect: `document.getElementById('inside').getBoundingClientRect()`,
+    expect: { element: 'button', name: 'Inside the dialog', path: ['html', 'body', 'dialog#d', 'button#inside'], styles: { color: 'rgb(200, 0, 0)', fontSize: '16px' } },
+  },
 ];
 
 async function pickCase(cdp, base, c) {
@@ -402,8 +478,9 @@ async function pickCase(cdp, base, c) {
   await open(cdp, base + c.page);
   if (c.setup) await cdp.eval(c.setup);
   const r = await cdp.eval(`(() => { const b = ${c.rect}; return { left: b.left, top: b.top, width: b.width, height: b.height }; })()`);
-  const x = Math.round(r.left + r.width / 2);
-  const y = Math.round(r.top + r.height / 2);
+  const pt = c.point ? await cdp.eval(c.point) : { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  const x = Math.round(pt.x);
+  const y = Math.round(pt.y);
   const { result } = await startPick(cdp, { timeout: PICK_TIMEOUT_S });
   // Two moves: a pointer that does not move sends no pointermove.
   await move(cdp, x - 2, y - 2);
@@ -435,9 +512,10 @@ async function pickCase(cdp, base, c) {
   if (e.label) ok(pick.label === e.label, `${c.name}: label`, pick.label);
   for (const k of ['name', 'role', 'text']) if (k in e) ok(pick[k] === e[k], `${c.name}: ${k}`, pick[k]);
   ok(JSON.stringify(pick.path) === JSON.stringify(e.path), `${c.name}: path`, pick.path);
-  for (const [k, v] of Object.entries(e.styles)) ok(pick.styles[k] === v, `${c.name}: style ${k}`, `${pick.styles[k]} (expected ${v})`);
-  ok(JSON.stringify(Object.keys(pick.styles)) === JSON.stringify(await cdp.eval('ElementPicker.styleKeys')), `${c.name}: the fixed style list, in order`);
+  for (const [k, v] of Object.entries(e.styles || {})) ok(pick.styles[k] === v, `${c.name}: style ${k}`, `${pick.styles[k]} (expected ${v})`);
+  if (!e.fallback) ok(JSON.stringify(Object.keys(pick.styles)) === JSON.stringify(await cdp.eval('ElementPicker.styleKeys')), `${c.name}: the fixed style list, in order`);
   if (e.attributes) ok(JSON.stringify(pick.attributes) === JSON.stringify(e.attributes), `${c.name}: attributes in document order`, pick.attributes);
+  if (e.noNotes) ok(pick.notes.length === 0, `${c.name}: no notes`, pick.notes);
   const pr = pick.rect;
   ok(pr.space === 'viewport' && near(pr.left, r.left) && near(pr.top, r.top) && near(pr.width, r.width) && near(pr.height, r.height),
     `${c.name}: rect within a pixel`, { pick: pr, page: r });
@@ -447,6 +525,7 @@ async function pickCase(cdp, base, c) {
   if (e.note) ok(pick.notes.some((n) => n.includes(e.note)), `${c.name}: note`, pick.notes);
   if (e.frameUrl) ok((pick.context.frame_url || '').endsWith(e.frameUrl), `${c.name}: frame url`, pick.context.frame_url);
   if (e.htmlStarts) ok((pick.html || '').startsWith(e.htmlStarts), `${c.name}: html`, pick.html);
+  for (const secret of e.excludes || []) ok(!json.includes(secret), `${c.name}: the pick does not contain ${secret}`);
   ok(pick.context.url === base + c.page && pick.context.viewport.width === 1280, `${c.name}: context`, pick.context);
   ok(!Number.isNaN(Date.parse(pick.picked_at)), `${c.name}: picked_at`);
   await sleep(50);
@@ -518,7 +597,7 @@ async function cancelCases(cdp, base) {
   await frames(cdp);
   await click(cdp, bs.x, bs.y);
   await sleep(150);
-  const bmCard = await cdp.eval(`[...document.querySelectorAll('[data-element-picker]')].map(h => h.shadowRoot.textContent).join('')`);
+  const bmCard = await cdp.eval('ElementPicker.uiText()');
   ok(bmCard.includes('<button>') && bmCard.includes('PATH'), 'the bookmarklet shows the card after a pick');
   ok((await cdp.eval('window.__clicks')) === 0, 'the bookmarklet\'s pick did not reach the page');
   await cdp.eval('ElementPicker.closeCard()');
@@ -531,19 +610,141 @@ async function cancelCases(cdp, base) {
   await click(cdp, s.x, s.y);
   await result;
   await sleep(50);
-  const cardText = await cdp.eval(`(() => { const h = [...document.querySelectorAll('[data-element-picker]')]; return h.map(x => x.shadowRoot.textContent).join(''); })()`);
+  const cardText = await cdp.eval('ElementPicker.uiText()');
+  ok((await cdp.eval(`[...document.querySelectorAll('[data-element-picker]')].every(h => h.shadowRoot === null)`)) === true, 'the page cannot open the card\'s shadow root');
   for (const part of ['<button>', 'ELEMENT', 'PATH', 'ATTRIBUTES', 'COMPUTED STYLES', 'POSITION & SIZE']) ok(cardText.includes(part), `the card shows ${part}`);
   // Hovering the tag opens the card.
-  const chip = await cdp.eval(`(() => { const h = [...document.querySelectorAll('[data-element-picker]')].pop(); const c = h.shadowRoot.firstElementChild.getBoundingClientRect(); return { x: c.left + 12, y: c.top + c.height / 2 }; })()`);
+  const chipBox = (await cdp.eval('ElementPicker.cardState()')).chip;
+  const chip = { x: chipBox.left + 12, y: chipBox.top + chipBox.height / 2 };
   await move(cdp, chip.x - 1, chip.y);
   await move(cdp, chip.x, chip.y);
   await sleep(100);
-  const cardOpen = await cdp.eval(`(() => { const h = [...document.querySelectorAll('[data-element-picker]')].pop(); return getComputedStyle(h.shadowRoot.children[1]).display; })()`);
-  ok(cardOpen === 'block', 'hovering the tag opens the card', cardOpen);
+  const cardOpen = (await cdp.eval('ElementPicker.cardState()')).open;
+  ok(cardOpen === true, 'hovering the tag opens the card', cardOpen);
   await shot(cdp, 'web-card.png', { x: 0, y: 0, width: 640, height: 640 });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await sleep(50);
   ok((await cdp.eval(`document.querySelectorAll('[data-element-picker]').length`)) === 0, 'Esc closes the card');
+}
+
+// Moves to the centre of the box `rectExpr` (evaluated in the page) and
+// clicks there; `send` runs the start expression (in the page's world, or
+// an isolated one).
+async function pickByUi(cdp, rectExpr, startExpr, contextId) {
+  const r = await cdp.eval(`(() => { const b = ${rectExpr}; return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+  const pending = cdp.send('Runtime.evaluate', { expression: startExpr, awaitPromise: true, returnByValue: true, contextId });
+  const picking = `ElementPicker.isPicking()`;
+  for (let i = 0; i < 40; i++) {
+    const v = await cdp.send('Runtime.evaluate', { expression: picking, returnByValue: true, contextId });
+    if (v.result && v.result.value) break;
+    await sleep(25);
+  }
+  await frames(cdp);
+  await sleep(30);
+  await move(cdp, Math.round(r.x) - 2, Math.round(r.y));
+  await move(cdp, Math.round(r.x), Math.round(r.y));
+  await frames(cdp);
+  return { point: r, result: pending };
+}
+
+async function robustnessCases(cdp, base) {
+  console.log('- a capture that throws still ends the pick, with a note');
+  await open(cdp, base + 'plain.html');
+  await cdp.eval(PICKER_SRC);
+  let { point, result } = await pickByUi(cdp, `document.querySelector('#save').getBoundingClientRect()`, `ElementPicker.start({ timeout: 8, testFailCapture: true })`);
+  await click(cdp, Math.round(point.x), Math.round(point.y));
+  let r = await result;
+  const failed = JSON.parse(r.result.value);
+  ok(failed.element === 'button' && failed.notes.some((n) => n.includes('could not read this element fully')), 'the fallback pick has the tag and a note', failed);
+  ok(validate(SCHEMA, failed).length === 0, 'the fallback pick is valid', validate(SCHEMA, failed));
+  await sleep(50);
+  ok((await cdp.eval(`document.querySelectorAll('[data-element-picker]').length`)) === 0, 'the page is not left covered');
+  ok((await cdp.eval('window.__clicks')) === 0, 'the click did not reach the page');
+  ok((await cdp.eval('ElementPicker.defaultTimeout')) === 30, 'picking stops after 30 s when no timeout is given');
+
+  console.log('- URLs lose their query values and fragment unless asked');
+  await open(cdp, base + 'plain.html?token=abc123&x=1#section-secret');
+  await cdp.eval(PICKER_SRC);
+  const at = await cdp.eval(`(() => { const b = document.querySelector('#save').getBoundingClientRect(); return { x: b.left + 5, y: b.top + 5 }; })()`);
+  const scrubbed = await cdp.eval(`ElementPicker.pickAt(${at.x}, ${at.y})`);
+  ok(scrubbed.context.url === base + 'plain.html?token=&x=', 'query values and the fragment are removed', scrubbed.context.url);
+  ok(!JSON.stringify(scrubbed).includes('abc123') && !JSON.stringify(scrubbed).includes('section-secret'), 'no query value or fragment anywhere in the pick');
+  ok(scrubbed.notes.some((n) => n.includes('Query values and the fragment were removed')), 'a note says so');
+  const kept = await cdp.eval(`ElementPicker.pickAt(${at.x}, ${at.y}, { keepQuery: true })`);
+  ok(kept.context.url === base + 'plain.html?token=abc123&x=1#section-secret', 'keepQuery keeps them', kept.context.url);
+
+  console.log('- text typed into a React-controlled input stays out');
+  await open(cdp, base + 'react.html');
+  await cdp.eval(PICKER_SRC);
+  await cdp.eval(`document.getElementById('controlled').focus()`);
+  await cdp.send('Input.insertText', { text: 'secret-typed' });
+  await sleep(50);
+  const mirrored = await cdp.eval(`document.getElementById('controlled').getAttribute('value')`);
+  ok(mirrored === 'secret-typed', 'React 18 mirrors typed text into the value attribute (what this test guards against)', mirrored);
+  ({ point, result } = await pickByUi(cdp, `document.getElementById('controlled').getBoundingClientRect()`, `ElementPicker.start({ timeout: 8 })`));
+  await click(cdp, Math.round(point.x), Math.round(point.y));
+  r = await result;
+  ok(typeof r.result.value === 'string' && !r.result.value.includes('secret-typed'), 'the pick of a controlled input does not contain what was typed');
+  ok(JSON.parse(r.result.value).attributes.value === '[hidden by element-picker]', 'its value attribute is the marker');
+}
+
+// The extension runs the picker in an isolated world and asks the page's
+// world only for component data, which it takes as untrusted.
+async function isolatedCases(cdp, base) {
+  async function world() {
+    const tree = await cdp.send('Page.getFrameTree');
+    const w = await cdp.send('Page.createIsolatedWorld', { frameId: tree.frameTree.frame.id, worldName: 'element-picker-test' });
+    const inWorld = async (expression, awaitPromise = false) => {
+      const r = await cdp.send('Runtime.evaluate', { expression, contextId: w.executionContextId, returnByValue: true, awaitPromise });
+      if (r.exceptionDetails) throw new Error(`isolated world threw: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`);
+      return r.result.value;
+    };
+    await inWorld(PICKER_SRC);
+    return { id: w.executionContextId, inWorld };
+  }
+
+  console.log('- isolated world: the page cannot see, forge or drive the picker');
+  await open(cdp, base + 'react.html');
+  let w = await world();
+  ok((await cdp.eval('typeof ElementPicker')) === 'undefined', 'the page\'s world has no ElementPicker');
+  // The page forges an ElementPicker and patches the DOM in its own world.
+  await cdp.eval(`window.ElementPicker = { version: '0.1.0', start: () => Promise.resolve('{"forged":true}'),
+    componentOfMarked: () => ({ framework: 'react', name: 'N'.repeat(5000), file: { evil: 1 }, line: -3, column: 2.5, extra: 'x' }) };
+    Element.prototype.getAttribute = function () { return 'evil'; };`);
+  let { point, result } = await pickByUi(cdp, `document.querySelector('button.save').getBoundingClientRect()`, `ElementPicker.start({ timeout: 8 })`, w.id);
+  await cdp.eval(`(() => { const h = document.querySelector('[data-element-picker]'); const o = { bubbles: true, clientX: ${Math.round(point.x)}, clientY: ${Math.round(point.y)}, button: 0 };
+    h.dispatchEvent(new MouseEvent('mousedown', o)); h.dispatchEvent(new MouseEvent('click', o));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); })()`);
+  ok((await w.inWorld('ElementPicker.isPicking()')) === true, 'synthetic clicks and Esc from the page do nothing');
+  await click(cdp, Math.round(point.x), Math.round(point.y));
+  let r = await result;
+  let pick = JSON.parse(r.result.value);
+  ok(pick.attributes.class === 'save' && pick.path.at(-1) === 'button.save', 'a patched Element.prototype in the page does not reach the isolated picker', pick.attributes);
+  ok(!pick.component, 'the isolated world cannot see React\'s data by itself');
+  await w.inWorld(`ElementPicker.markLast('probe-1')`);
+  await cdp.eval(PICKER_SRC); // the extension injects picker.js into the page's world for the lookup
+  const forged = await cdp.eval(`ElementPicker.componentOfMarked('probe-1')`);
+  const accepted = JSON.parse(await w.inWorld(`JSON.stringify(ElementPicker.acceptComponent(${JSON.stringify(pick)}, ${JSON.stringify(forged)}))`));
+  ok(accepted.component.name.length === 200 && !('file' in accepted.component) && !('line' in accepted.component) && accepted.component.column === 2,
+    'forged component data is checked and cut', accepted.component);
+  ok(validate(SCHEMA, accepted).length === 0, 'the record stays valid', validate(SCHEMA, accepted));
+  await w.inWorld('ElementPicker.unmarkLast()');
+  ok((await cdp.eval(`document.querySelectorAll('[data-element-picker-probe]').length`)) === 0, 'the probe mark is removed');
+
+  console.log('- isolated world: the component comes from the page\'s world');
+  await open(cdp, base + 'react.html');
+  w = await world();
+  ({ point, result } = await pickByUi(cdp, `document.querySelector('button.save').getBoundingClientRect()`, `ElementPicker.start({ timeout: 8 })`, w.id));
+  await click(cdp, Math.round(point.x), Math.round(point.y));
+  r = await result;
+  pick = JSON.parse(r.result.value);
+  await w.inWorld(`ElementPicker.markLast('probe-2')`);
+  await cdp.eval(PICKER_SRC);
+  const raw = await cdp.eval(`ElementPicker.componentOfMarked('probe-2')`);
+  const honest = JSON.parse(await w.inWorld(`JSON.stringify(ElementPicker.acceptComponent(${JSON.stringify(pick)}, ${JSON.stringify(raw)}))`));
+  ok(JSON.stringify(honest.component) === JSON.stringify({ framework: 'react', name: 'SaveButton', file: 'src/SaveButton.jsx', line: 4, column: 10 }),
+    'the component arrives through the probe', honest.component);
+  await w.inWorld('ElementPicker.unmarkLast()');
 }
 
 async function browserTests() {
@@ -565,6 +766,8 @@ async function browserTests() {
     await cdp.send('Runtime.enable');
     for (const c of CASES) await pickCase(cdp, base, c);
     await cancelCases(cdp, base);
+    await robustnessCases(cdp, base);
+    await isolatedCases(cdp, base);
     const browser = await Cdp.connect(b.browserWs);
     await browser.send('Browser.close').catch(() => {});
   } finally {

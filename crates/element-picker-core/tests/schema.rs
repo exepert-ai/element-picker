@@ -170,3 +170,17 @@ fn schema_refuses_what_serde_refuses() {
     assert!(!validator.is_valid(&v));
     assert!(serde_json::from_value::<Pick>(v).is_err());
 }
+
+#[test]
+fn the_schema_states_the_record_limits() {
+    let validator = jsonschema::validator_for(&schema()).unwrap();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/limits");
+    let over: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("over-input.json")).unwrap()).unwrap();
+    let cut: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("over-output.json")).unwrap()).unwrap();
+    assert!(
+        !validator.is_valid(&over),
+        "the over-limit record is refused by the schema"
+    );
+    let errors: Vec<String> = validator.iter_errors(&cut).map(|e| e.to_string()).collect();
+    assert!(errors.is_empty(), "{errors:?}");
+}
