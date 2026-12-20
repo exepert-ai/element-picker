@@ -1,0 +1,45 @@
+name: Bug report
+description: Something doesn't work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please don't paste real page contents, window titles, file paths or tokens from your own machine: rewrite them by hand, or reproduce on a page you made up.
+        Security problem? Don't file it here: see SECURITY.md.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options:
+        - Windows app (element-picker.exe)
+        - Browser extension
+        - picker.js (injected or bookmarklet)
+        - element-picker-core or element-picker-uia (Rust crates)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The smallest page, app or command that shows it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Windows version and display scaling, or browser and version.
