@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "source": "rune",
+  "element": "Button",
+  "name": "Run all",
+  "label": "Button \"Run all\"",
+  "path": [
+    "Window \"Workspace\"",
+    "Group \"Toolbar\"",
+    "Button \"Run all\" #toolbar.run-all"
+  ],
+  "attributes": {
+    "key": "toolbar.run-all",
+    "AutomationId": "toolbar.run-all",
+    "FrameworkId": "Rune",
+    "IsEnabled": "true"
+  },
+  "styles": {},
+  "rect": {
+    "top": 48,
+    "left": 900,
+    "width": 88,
+    "height": 28,
+    "space": "screen"
+  },
+  "context": {
+    "window_title": "Workspace",
+    "process": "workspace.exe",
+    "pid": 77,
+    "framework": "Rune"
+  },
+  "notes": [],
+  "picked_at": "2026-12-20T09:33:00.000Z"
+}

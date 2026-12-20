@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shadow DOM fixture</title>
+<style> body { margin: 0; padding: 30px; font-family: Arial, sans-serif; } </style>
+</head>
+<body>
+<status-card id="card"></status-card>
+<script>
+  class InnerChip extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: 'open' });
+      root.innerHTML = '<style>b.chip { display: inline-block; padding: 4px 10px; color: rgb(5, 150, 105); font-size: 13px; background: rgb(236, 253, 245); }</style><b class="chip">nested</b>';
+    }
+  }
+  class StatusCard extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: 'open' });
+      root.innerHTML = '<style>.wrap { display: flex; gap: 12px; padding: 16px; border: 1px solid #ccc; width: 400px; } .badge { color: rgb(180, 83, 9); font-size: 15px; padding: 2px 8px; }</style>' +
+        '<div class="wrap"><span class="badge">Draft</span><span class="badge" title="Status">Ready</span><inner-chip></inner-chip></div>';
+    }
+  }
+  customElements.define('inner-chip', InnerChip);
+  customElements.define('status-card', StatusCard);
+  window.__clicks = 0;
+  document.addEventListener('click', function () { window.__clicks++; }, true);
+  window.__fixtureReady = true;
+</script>
+</body>
+</html>

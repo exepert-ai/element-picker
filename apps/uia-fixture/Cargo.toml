@@ -1,0 +1,11 @@
+[package]
+name = "uia-fixture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "A small Win32 window with known controls, for trying element-picker and for its tests."
+
+[target.'cfg(windows)'.dependencies]
+element-picker-uia.workspace = true

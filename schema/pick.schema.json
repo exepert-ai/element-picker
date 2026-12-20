@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/exepert-ai/element-picker/blob/main/schema/pick.schema.json",
+  "title": "element-picker Pick",
+  "description": "One picked UI element: a web page's DOM element (source web) or a Windows control read through UI Automation (source windows or rune). Written by element-picker-core, js/picker.js and the element-picker app.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "source", "element", "label", "path", "attributes", "styles", "rect", "context", "notes", "picked_at"],
+  "properties": {
+    "version": { "const": 1, "description": "The record's layout version." },
+    "source": { "enum": ["web", "windows", "rune"] },
+    "element": { "type": "string", "minLength": 1, "description": "Tag name (web, lower case) or UI Automation control type (Windows)." },
+    "name": { "type": "string", "description": "Accessible name, trimmed." },
+    "role": { "type": "string", "description": "ARIA role, explicit or implied (web)." },
+    "text": { "type": "string", "description": "Visible text, whitespace collapsed, trimmed to 200 characters (web)." },
+    "label": { "type": "string", "minLength": 1, "description": "The short tag shown to people: <button> or Button \"Save\"." },
+    "path": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "From the root to the element. Web: CSS selector steps, with #shadow-root and #document markers. Windows: ControlType \"Name\" #AutomationId steps from the top-level window."
+    },
+    "attributes": { "$ref": "#/$defs/pairs", "description": "Attributes in document order (web) or UI Automation properties (Windows)." },
+    "styles": { "$ref": "#/$defs/pairs", "description": "Computed styles in the documented order (web); empty for native picks." },
+    "rect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["top", "left", "width", "height", "space"],
+      "properties": {
+        "top": { "type": "number" },
+        "left": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "space": { "enum": ["viewport", "screen"], "description": "viewport: CSS px from the top page's viewport; screen: physical px of the virtual desktop." }
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": { "type": "string" },
+        "title": { "type": "string" },
+        "frame_url": { "type": "string" },
+        "viewport": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["width", "height"],
+          "properties": { "width": { "type": "number" }, "height": { "type": "number" } }
+        },
+        "device_pixel_ratio": { "type": "number" },
+        "window_title": { "type": "string" },
+        "process": { "type": "string" },
+        "pid": { "type": "integer", "minimum": 0 },
+        "framework": { "type": "string" }
+      }
+    },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["framework"],
+      "properties": {
+        "framework": { "type": "string" },
+        "name": { "type": "string" },
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 0 },
+        "column": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "html": { "type": "string", "description": "outerHTML, trimmed to 1500 characters (web)." },
+    "notes": { "type": "array", "items": { "type": "string" } },
+    "picked_at": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "pairs": { "type": "object", "additionalProperties": { "type": "string" } }
+  }
+}

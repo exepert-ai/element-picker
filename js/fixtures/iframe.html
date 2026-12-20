@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Frames fixture</title>
+<style>
+  body { margin: 0; padding: 20px; font-family: Arial, sans-serif; }
+  iframe { display: block; width: 420px; height: 120px; border: 4px solid #888; padding: 6px; margin-bottom: 20px; }
+</style>
+</head>
+<body>
+<iframe id="same" src="frame-inner.html" title="Same origin"></iframe>
+<iframe id="cross" title="Cross origin"></iframe>
+<script>
+  // The cross-origin frame is the same page served from another host name
+  // (127.0.0.1 and localhost are different origins).
+  var other = location.hostname === '127.0.0.1' ? 'localhost' : '127.0.0.1';
+  document.getElementById('cross').src = location.protocol + '//' + other + ':' + location.port + '/fixtures/frame-inner.html';
+  window.__clicks = 0;
+  document.addEventListener('click', function () { window.__clicks++; });
+  var loaded = 0;
+  Array.prototype.forEach.call(document.querySelectorAll('iframe'), function (f) {
+    f.addEventListener('load', function () { if (++loaded === 2) window.__fixtureReady = true; });
+  });
+</script>
+</body>
+</html>

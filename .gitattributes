@@ -1,0 +1,4 @@
+# LF everywhere: the golden files are compared byte for byte.
+* text=auto eol=lf
+*.png binary
+*.gif binary

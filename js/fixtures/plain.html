@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plain fixture</title>
+<style>
+  body { margin: 0; font-family: Arial, sans-serif; background: #f5f6f8; }
+  main { padding: 24px; }
+  .toolbar { display: flex; gap: 8px; padding: 12px; background: #ffffff; border: 1px solid #d0d4dc; border-radius: 8px; }
+  .btn { font-size: 14px; padding: 8px 14px; border-radius: 6px; border: 0; }
+  .btn-primary { color: rgb(255, 255, 255); background-color: rgb(37, 99, 235); }
+  .btn-ghost { color: rgb(17, 24, 39); background-color: transparent; }
+  label { display: block; margin-top: 24px; }
+  input { font-size: 16px; width: 240px; }
+  p.long { width: 480px; line-height: 20px; }
+</style>
+</head>
+<body>
+<main id="app">
+  <div class="toolbar">
+    <button id="save" class="btn btn-primary" type="submit" data-testid="save-button">Save changes</button>
+    <button class="btn btn-ghost" type="button">Cancel</button>
+    <button class="btn btn-ghost" type="button" aria-label="More actions">&hellip;</button>
+  </div>
+  <label for="email">Email address</label>
+  <input id="email" type="email" placeholder="you@example.test">
+  <p class="long">A paragraph   with
+     irregular whitespace that the picker collapses into single spaces.</p>
+</main>
+<script>
+  window.__clicks = 0;
+  document.addEventListener('click', function () { window.__clicks++; });
+  window.__fixtureReady = true;
+</script>
+</body>
+</html>

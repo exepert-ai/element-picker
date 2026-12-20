@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "source": "windows",
+  "element": "Button",
+  "name": "Save",
+  "label": "Button \"Save\"",
+  "path": [
+    "Window \"Fixture\" #FixtureWindow",
+    "Pane",
+    "Button \"Save\" #1001"
+  ],
+  "attributes": {
+    "AutomationId": "1001",
+    "ClassName": "Button",
+    "FrameworkId": "Win32",
+    "IsEnabled": "true",
+    "IsOffscreen": "false",
+    "Patterns": "Invoke, LegacyIAccessible"
+  },
+  "styles": {},
+  "rect": {
+    "top": 300,
+    "left": 400,
+    "width": 120,
+    "height": 32,
+    "space": "screen"
+  },
+  "context": {
+    "window_title": "Fixture",
+    "process": "uia-fixture.exe",
+    "pid": 4242,
+    "framework": "Win32"
+  },
+  "notes": [],
+  "picked_at": "2026-12-20T09:32:00.000Z"
+}

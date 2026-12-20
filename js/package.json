@@ -1,0 +1,18 @@
+{
+  "name": "element-picker-js",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tests and tools for picker.js. picker.js itself has no dependencies; React and Vue are here only for the development-build fixture pages.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node test/run.mjs",
+    "bookmarklet": "node make-bookmarklet.mjs",
+    "sync-extension": "node sync-extension.mjs"
+  },
+  "devDependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "vue": "3.5.48"
+  }
+}

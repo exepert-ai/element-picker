@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Svelte metadata fixture</title>
+<style> body { margin: 0; padding: 40px; font-family: Arial, sans-serif; } a.nav { font-size: 14px; color: rgb(234, 88, 12); } </style>
+</head>
+<body>
+<nav><a class="nav" href="#home">Home</a></nav>
+<script>
+  // Svelte needs a compiler, so this page sets the __svelte_meta object its
+  // development builds attach to each element, in the same shape.
+  document.querySelector('a.nav').__svelte_meta = { loc: { file: 'src/lib/Nav.svelte', line: 3, column: 2, char: 41 } };
+  window.__clicks = 0;
+  document.addEventListener('click', function (e) { window.__clicks++; e.preventDefault(); });
+  window.__fixtureReady = true;
+</script>
+</body>
+</html>

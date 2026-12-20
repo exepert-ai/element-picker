@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vue development build fixture</title>
+<style> body { margin: 0; padding: 40px; font-family: Arial, sans-serif; } .pill[data-v-1a2b3c4d] { display: inline-block; font-size: 13px; color: rgb(4, 120, 87); background: rgb(209, 250, 229); padding: 4px 12px; border-radius: 999px; } </style>
+<script src="/node_modules/vue/dist/vue.global.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  // No build step: the component carries the __file and __scopeId that the
+  // single-file-component compiler adds in development.
+  var StatusPill = {
+    __name: 'StatusPill',
+    __file: 'src/components/StatusPill.vue',
+    __scopeId: 'data-v-1a2b3c4d',
+    props: ['label'],
+    render: function () { return Vue.h('span', { class: 'pill', role: 'status' }, this.label); }
+  };
+  window.__clicks = 0;
+  document.addEventListener('click', function () { window.__clicks++; });
+  Vue.createApp({ render: function () { return Vue.h('section', { class: 'panel' }, [Vue.h(StatusPill, { label: 'Synced' })]); } }).mount('#app');
+  window.__fixtureReady = !!document.querySelector('.pill');
+</script>
+</body>
+</html>

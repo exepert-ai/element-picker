@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "source": "web",
+  "element": "span",
+  "name": "Ready `now`",
+  "text": "Ready `now` and a very long trailing sentence that keeps going past the two hundred character limit so that the renderer has to cut it, which is the whole point of this particular fixture, yes, still going on",
+  "label": "<span>",
+  "path": [
+    "html",
+    "body",
+    "status-card#card",
+    "#shadow-root",
+    "div.wrap",
+    "span.badge:nth-of-type(2)"
+  ],
+  "attributes": {
+    "class": "badge",
+    "title": "x\n  y"
+  },
+  "styles": {
+    "color": "rgb(0, 0, 0)"
+  },
+  "rect": {
+    "top": 10.25,
+    "left": 0,
+    "width": 50,
+    "height": 18.5,
+    "space": "viewport"
+  },
+  "context": {
+    "url": "http://127.0.0.1:8000/shadow.html",
+    "title": "Shadow",
+    "framework": "react"
+  },
+  "component": {
+    "framework": "react",
+    "name": "StatusBadge",
+    "file": "src/StatusBadge.jsx",
+    "line": 12,
+    "column": 5
+  },
+  "html": "<span class=\"badge\">```Ready```</span>",
+  "notes": [
+    "The element is inside an open shadow root of <status-card>."
+  ],
+  "picked_at": "2026-12-20T09:31:00.000Z"
+}

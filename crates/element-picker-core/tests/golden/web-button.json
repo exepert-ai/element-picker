@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "source": "web",
+  "element": "button",
+  "name": "Save changes",
+  "role": "button",
+  "text": "Save changes",
+  "label": "<button>",
+  "path": [
+    "html",
+    "body",
+    "main#app",
+    "div.toolbar",
+    "button#save.btn.btn-primary"
+  ],
+  "attributes": {
+    "id": "save",
+    "class": "btn btn-primary",
+    "type": "submit",
+    "data-testid": "save-button"
+  },
+  "styles": {
+    "color": "rgb(255, 255, 255)",
+    "backgroundColor": "rgb(37, 99, 235)",
+    "fontSize": "14px",
+    "fontFamily": "Inter, \"Segoe UI\", sans-serif",
+    "display": "inline-flex",
+    "position": "relative"
+  },
+  "rect": {
+    "top": 120,
+    "left": 32.5,
+    "width": 96,
+    "height": 36,
+    "space": "viewport"
+  },
+  "context": {
+    "url": "http://127.0.0.1:8000/settings",
+    "title": "Settings",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "device_pixel_ratio": 1.25
+  },
+  "html": "<button id=\"save\" class=\"btn btn-primary\" type=\"submit\" data-testid=\"save-button\">Save changes</button>",
+  "notes": [],
+  "picked_at": "2026-12-20T09:30:00.250Z"
+}

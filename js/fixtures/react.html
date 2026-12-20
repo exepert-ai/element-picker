@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>React development build fixture</title>
+<style> body { margin: 0; padding: 40px; font-family: Arial, sans-serif; } .save { font-size: 15px; color: rgb(255, 255, 255); background: rgb(124, 58, 237); border: 0; padding: 10px 16px; border-radius: 8px; } </style>
+<script src="/node_modules/react/umd/react.development.js"></script>
+<script src="/node_modules/react-dom/umd/react-dom.development.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+  // No build step: React.createElement with the __source prop that Babel's
+  // JSX development transform adds, so React keeps it as _debugSource.
+  var h = React.createElement;
+  function SaveButton(props) {
+    return h('button', { className: 'save', type: 'button', __source: { fileName: 'src/SaveButton.jsx', lineNumber: 4, columnNumber: 10 } }, props.children);
+  }
+  function Toolbar() {
+    return h('div', { className: 'toolbar', __source: { fileName: 'src/Toolbar.jsx', lineNumber: 7, columnNumber: 3 } },
+      h(SaveButton, { __source: { fileName: 'src/Toolbar.jsx', lineNumber: 8, columnNumber: 5 } }, 'Save draft'));
+  }
+  function App() { return h('main', null, h(Toolbar)); }
+  window.__clicks = 0;
+  document.addEventListener('click', function () { window.__clicks++; });
+  ReactDOM.createRoot(document.getElementById('root')).render(h(App));
+  (function wait() { if (document.querySelector('button.save')) window.__fixtureReady = true; else setTimeout(wait, 10); })();
+</script>
+</body>
+</html>

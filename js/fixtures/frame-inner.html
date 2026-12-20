@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inner frame</title>
+<style> body { margin: 0; padding: 10px; font-family: Arial, sans-serif; } #inner { font-size: 18px; color: rgb(220, 38, 38); padding: 6px 12px; } </style>
+</head>
+<body>
+<button id="inner" type="button">Inside the frame</button>
+<script> window.__clicks = 0; document.addEventListener('click', function () { window.__clicks++; }); </script>
+</body>
+</html>
