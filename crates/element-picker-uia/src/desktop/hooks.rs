@@ -134,7 +134,13 @@ fn on_key(msg: u32, vk: u32) -> bool {
             }
             false
         }
-        WM_KEYUP | WM_SYSKEYUP => SWALLOW_ESC_UP.swap(false, Ordering::SeqCst),
+        WM_KEYUP | WM_SYSKEYUP => {
+            if SWALLOW_ESC_UP.swap(false, Ordering::SeqCst) {
+                post(RELEASED, 0);
+                return true;
+            }
+            false
+        }
         _ => false,
     }
 }
@@ -246,7 +252,9 @@ impl PickHooks {
 
     /// True while a swallowed press still waits for its release.
     pub fn waiting_for_release(&self) -> bool {
-        SWALLOW_LEFT_UP.load(Ordering::SeqCst) || SWALLOW_RIGHT_UP.load(Ordering::SeqCst)
+        SWALLOW_LEFT_UP.load(Ordering::SeqCst)
+            || SWALLOW_RIGHT_UP.load(Ordering::SeqCst)
+            || SWALLOW_ESC_UP.load(Ordering::SeqCst)
     }
 
     /// Stops reporting and swallowing presses, but keeps swallowing the
@@ -331,7 +339,12 @@ mod tests {
         arm(10_000);
         assert!(!on_key(WM_KEYDOWN, 0x43));
         assert!(on_key(WM_KEYDOWN, VK_ESCAPE.0 as u32));
+        assert!(
+            SWALLOW_ESC_UP.load(Ordering::SeqCst),
+            "the hooks wait for Esc's release"
+        );
         assert!(on_key(WM_KEYUP, VK_ESCAPE.0 as u32));
+        assert!(!SWALLOW_ESC_UP.load(Ordering::SeqCst));
         assert!(!on_key(WM_KEYUP, VK_ESCAPE.0 as u32));
 
         // Past the hooks' own deadline nothing is swallowed.

@@ -158,6 +158,8 @@ pub fn to_pick(el: &RawElement, ancestors: &[RawAncestor], ctx: &RawContext) -> 
         pick.notes
             .push("This Rune element reports no AutomationId, so its element key is unknown.".to_string());
     }
+    // UI Automation strings come from the app being read: bound them like any other.
+    pick.apply_limits();
     pick.refresh_label();
     pick
 }
@@ -247,6 +249,18 @@ mod tests {
         el.framework_id = "Chrome".into();
         let p = to_pick(&el, &ancestors(), &ctx());
         assert!(p.notes[0].contains("no CSS and no DOM path"));
+    }
+
+    #[test]
+    fn long_strings_from_the_app_are_bounded() {
+        let mut el = button();
+        el.name = "n".repeat(5000);
+        el.help_text = "h".repeat(5000);
+        let p = to_pick(&el, &ancestors(), &ctx());
+        assert_eq!(p.name.as_ref().unwrap().chars().count(), 200);
+        assert_eq!(p.attributes.get("HelpText").unwrap().chars().count(), 1000);
+        assert!(p.notes.last().unwrap().starts_with("Cut to fit"));
+        assert!(element_picker_core::Pick::from_json(&p.to_json()).is_ok());
     }
 
     #[test]

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use windows::Win32::Foundation::{COLORREF, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::*;
-use windows::core::HSTRING;
+use windows::core::{HSTRING, PCWSTR};
 
 /// An opaque RGB colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -252,57 +252,73 @@ impl Painter {
         self.measure(text, font).0
     }
 
+    /// How many UTF-16 units of `wide` fit in `max_w` pixels: one GDI call,
+    /// never inside a surrogate pair.
+    fn fit_units(&mut self, wide: &[u16], font: Font, max_w: i32) -> usize {
+        self.select_font(font);
+        let mut fit: i32 = 0;
+        let mut size = SIZE::default();
+        // SAFETY: measures a local buffer, writing into locals.
+        unsafe {
+            let _ = GetTextExtentExPointW(
+                self.dc,
+                PCWSTR(wide.as_ptr()),
+                wide.len() as i32,
+                max_w.max(0),
+                Some(&mut fit),
+                None,
+                &mut size,
+            );
+        }
+        let mut n = (fit.max(0) as usize).min(wide.len());
+        if n > 0 && n < wide.len() && (0xD800..0xDC00).contains(&wide[n - 1]) {
+            n -= 1;
+        }
+        n
+    }
+
     /// The longest prefix of `text` (whole characters) that fits in `max_w`,
     /// with `…` when cut.
     pub fn fit(&mut self, text: &str, font: Font, max_w: i32) -> String {
-        if self.measure(text, font).0 <= max_w {
+        let wide: Vec<u16> = text.encode_utf16().collect();
+        if self.fit_units(&wide, font, max_w) >= wide.len() {
             return text.to_string();
         }
-        let chars: Vec<char> = text.chars().collect();
-        let (mut lo, mut hi) = (0usize, chars.len());
-        while lo < hi {
-            let mid = (lo + hi).div_ceil(2);
-            let candidate: String = chars[..mid].iter().collect::<String>() + "…";
-            if self.measure(&candidate, font).0 <= max_w {
-                lo = mid;
-            } else {
-                hi = mid - 1;
-            }
-        }
-        chars[..lo].iter().collect::<String>() + "…"
+        let ellipsis = self.measure("…", font).0;
+        let n = self.fit_units(&wide, font, max_w - ellipsis);
+        String::from_utf16_lossy(&wide[..n]) + "…"
     }
 
     /// Splits `text` into lines that fit in `max_w`, breaking after spaces
-    /// and separators where it can, mid-word where it must.
+    /// and separators where it can, mid-word where it must. One measurement
+    /// per line.
     pub fn wrap(&mut self, text: &str, font: Font, max_w: i32) -> Vec<String> {
+        let wide: Vec<u16> = text.encode_utf16().collect();
         let mut lines = Vec::new();
-        let mut line = String::new();
-        for ch in text.chars() {
-            let mut next = line.clone();
-            next.push(ch);
-            if self.measure(&next, font).0 > max_w && !line.is_empty() {
-                let cut_at = line
-                    .rfind([' ', '>', '/', ',', '.', '-', '_'])
-                    .map(|i| i + 1)
-                    .filter(|i| *i > line.len() / 3);
-                match cut_at {
-                    Some(i) if i < line.len() => {
-                        let rest = line.split_off(i);
-                        lines.push(line.trim_end().to_string());
-                        line = rest;
-                        line.push(ch);
-                    }
-                    _ => {
-                        lines.push(std::mem::take(&mut line));
-                        line.push(ch);
-                    }
-                }
-            } else {
-                line = next;
+        let mut start = 0;
+        while start < wide.len() && lines.len() < 1000 {
+            let rest = &wide[start..];
+            let n = self.fit_units(rest, font, max_w).max(1);
+            if n >= rest.len() {
+                lines.push(String::from_utf16_lossy(rest));
+                break;
             }
-        }
-        if !line.is_empty() {
-            lines.push(line);
+            let breaks = b" >/,.-_".map(u16::from);
+            let cut = rest[..n]
+                .iter()
+                .rposition(|u| breaks.contains(u))
+                .map(|i| i + 1)
+                .filter(|i| *i > n / 3)
+                .unwrap_or(n);
+            let mut cut = cut;
+            if (0xD800..0xDC00).contains(&rest[cut - 1]) && cut < rest.len() {
+                cut += 1;
+            }
+            lines.push(String::from_utf16_lossy(&rest[..cut]).trim_end().to_string());
+            start += cut;
+            while start < wide.len() && wide[start] == u16::from(b' ') {
+                start += 1;
+            }
         }
         lines
     }

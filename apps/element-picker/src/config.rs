@@ -13,6 +13,9 @@ pub struct Config {
     pub theme: String,
     /// Seconds before a pick stops by itself (1 to 120).
     pub timeout_s: u32,
+    /// Let picks into the Windows clipboard history (Win+V). They are never
+    /// offered to the cloud clipboard.
+    pub clipboard_history: bool,
 }
 
 impl Default for Config {
@@ -21,6 +24,7 @@ impl Default for Config {
             hotkey: crate::hotkey::DEFAULT.into(),
             theme: "system".into(),
             timeout_s: crate::cli::DEFAULT_TIMEOUT_S,
+            clipboard_history: false,
         }
     }
 }

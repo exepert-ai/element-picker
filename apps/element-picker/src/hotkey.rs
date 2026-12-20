@@ -13,7 +13,29 @@ pub struct Hotkey {
     pub vk: u32,
 }
 
-pub const DEFAULT: &str = "Ctrl+Shift+C";
+/// Ctrl+Alt+Shift+F12: no default shortcut of Windows, Chrome, Edge, VS Code
+/// or Cursor uses it (F12 is the browsers' developer-tools key, which makes
+/// it easy to remember). Ctrl+Shift+C, the first choice, is the browsers'
+/// own "inspect element" key.
+pub const DEFAULT: &str = "Ctrl+Alt+Shift+F12";
+
+/// Two-modifier combinations that common programs already use and that a
+/// global hotkey would take from them everywhere.
+const TAKEN: &[(u32, char, &str)] = &[
+    (CONTROL | SHIFT, 'C', "inspect element in browsers, copy in terminals"),
+    (CONTROL | SHIFT, 'I', "developer tools in browsers"),
+    (CONTROL | SHIFT, 'J', "the browser console"),
+    (CONTROL | SHIFT, 'N', "a private window, a new window in editors"),
+    (CONTROL | SHIFT, 'P', "the command palette in VS Code and Cursor"),
+    (CONTROL | SHIFT, 'T', "reopen the closed tab"),
+    (CONTROL | SHIFT, 'V', "paste as plain text, paste in terminals"),
+    (CONTROL | SHIFT, 'W', "close the window"),
+    (CONTROL | SHIFT, 'Z', "redo"),
+    (WIN | SHIFT, 'S', "the Windows screenshot tool"),
+    (CONTROL | ALT | SHIFT, 'C', "a VS Code and Cursor default"),
+    (CONTROL | ALT | SHIFT, 'I', "a VS Code and Cursor default"),
+    (CONTROL | ALT | SHIFT, 'Y', "a VS Code and Cursor default"),
+];
 
 impl Hotkey {
     /// Parses `Ctrl+Shift+C`, `Alt+F2`, `Win+Shift+X`… Needs at least one
@@ -46,8 +68,17 @@ impl Hotkey {
             }
         }
         let vk = vk.ok_or_else(|| format!("{text:?}: no key"))?;
-        if mods == 0 {
-            return Err(format!("{text:?}: needs Ctrl, Alt, Shift or Win"));
+        if mods & (CONTROL | ALT | WIN) == 0 {
+            return Err(format!("{text:?}: needs Ctrl, Alt or Win"));
+        }
+        let high_f_key = (0x7C..=0x87).contains(&vk); // F13 to F24
+        if mods.count_ones() < 2 && !high_f_key {
+            return Err(format!(
+                "{text:?}: one modifier with this key would take a common shortcut from every app; use two modifiers (or F13 to F24)"
+            ));
+        }
+        if let Some((_, _, what)) = TAKEN.iter().find(|(m, k, _)| *m == mods && *k as u32 == vk) {
+            return Err(format!("{text:?} is already {what}; choose another"));
         }
         Ok(Hotkey { mods, vk })
     }
@@ -79,19 +110,36 @@ mod tests {
         assert_eq!(
             k,
             Hotkey {
-                mods: CONTROL | SHIFT,
-                vk: b'C' as u32
+                mods: CONTROL | ALT | SHIFT,
+                vk: 0x7B
             }
         );
-        assert_eq!(k.display(), "Ctrl+Shift+C");
-        assert_eq!(Hotkey::parse("alt + f2").unwrap().display(), "Alt+F2");
+        assert_eq!(k.display(), "Ctrl+Alt+Shift+F12");
+        assert_eq!(Hotkey::parse("alt + shift + f2").unwrap().display(), "Alt+Shift+F2");
         assert_eq!(Hotkey::parse("Win+Shift+x").unwrap().display(), "Shift+Win+X");
-        assert_eq!(Hotkey::parse("Ctrl+Alt+Shift+F12").unwrap().vk, 0x7B);
+        assert_eq!(Hotkey::parse("Ctrl+Alt+P").unwrap().display(), "Ctrl+Alt+P");
+        assert_eq!(Hotkey::parse("Win+F13").unwrap().vk, 0x7C);
     }
 
     #[test]
     fn refuses_mistakes() {
-        for bad in ["C", "Ctrl", "Ctrl+C+D", "Ctrl+F25", "Ctrl+Space", ""] {
+        for bad in ["C", "Ctrl", "Ctrl+C+D", "Ctrl+Alt+F25", "Ctrl+Alt+Space", ""] {
+            assert!(Hotkey::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn refuses_shortcuts_that_belong_to_others() {
+        for bad in [
+            "Ctrl+V",
+            "Shift+A",
+            "Alt+F4",
+            "Win+L",
+            "Ctrl+Shift+C",
+            "ctrl+shift+p",
+            "Win+Shift+S",
+            "Shift+F12",
+        ] {
             assert!(Hotkey::parse(bad).is_err(), "{bad}");
         }
     }

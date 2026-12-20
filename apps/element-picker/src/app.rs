@@ -24,6 +24,14 @@ const WORKER_DONE: u32 = 20;
 const TIMER_DEADLINE: usize = 1;
 const TIMER_RELEASE: usize = 2;
 const TIMER_SELFTEST: usize = 3;
+const TIMER_WATCHDOG: usize = 4;
+const TIMER_CLIPBOARD: usize = 5;
+/// Another copy started: show the panel.
+pub const SHOW_PANEL: u32 = 30;
+/// The main window's title, by which a second copy finds the first.
+pub const MAIN_TITLE: &str = "element-picker (tray)";
+/// How long a UI Automation pick may take before it counts as hung.
+const WATCHDOG_MS: u32 = 15_000;
 /// `x,y`: in `element-picker pick`, picks that point by itself after a
 /// moment, the way a click there would (for tests; no input is sent).
 const SELFTEST_ENV: &str = "ELEMENT_PICKER_SELFTEST_PICK";
@@ -63,6 +71,10 @@ pub struct App {
     panel_window: Option<Window>,
     tray: Option<Tray>,
     last_point: (i32, i32),
+    /// `--hotkey` given on the command line: wins over the settings file, also on reload.
+    hotkey_override: Option<String>,
+    /// A copy to retry while the clipboard is busy: text and attempts left.
+    clipboard_retry: Option<(String, u32)>,
 }
 
 struct MainHandler {
@@ -79,7 +91,7 @@ impl desktop::Handler for MainHandler {
 /// pick starts at once.
 pub fn start(mode: Mode, config: Config, hotkey_text: Option<String>) -> Result<(), String> {
     let spec = WindowSpec {
-        title: "element-picker",
+        title: MAIN_TITLE,
         style: style::POPUP,
         ex_style: style::EX_TOOLWINDOW,
         x: 0,
@@ -91,6 +103,7 @@ pub fn start(mode: Mode, config: Config, hotkey_text: Option<String>) -> Result<
     // worker (which needs the window's id) exists.
     let main = create_window(&spec, Box::new(Placeholder))?;
     let worker = Worker::spawn(main, WORKER_DONE);
+    let hotkey_override = hotkey_text.clone();
     let hotkey_text = hotkey_text.unwrap_or_else(|| config.hotkey.clone());
     let (hotkey, mut hotkey_problem) = match Hotkey::parse(&hotkey_text) {
         Ok(k) => (Some(k), None),
@@ -98,6 +111,11 @@ pub fn start(mode: Mode, config: Config, hotkey_text: Option<String>) -> Result<
     };
     let shown_hotkey = hotkey.map(|k| k.display()).unwrap_or_else(|| "The hotkey".into());
     let panel = Rc::new(RefCell::new(panel::State::new(&config.theme, &shown_hotkey)));
+    {
+        let mut s = panel.borrow_mut();
+        s.timeout_s = config.timeout_s;
+        s.clipboard_history = config.clipboard_history;
+    }
     let mut app = App {
         mode,
         main,
@@ -115,6 +133,8 @@ pub fn start(mode: Mode, config: Config, hotkey_text: Option<String>) -> Result<
         panel_window: None,
         tray: None,
         last_point: desktop::cursor_pos(),
+        hotkey_override,
+        clipboard_retry: None,
     };
     match mode {
         Mode::Tray => {
@@ -207,6 +227,34 @@ impl App {
                 });
                 if let (Some((x, y)), Some(h)) = (point, &self.hooks) {
                     h.post_test_pick(x, y);
+                }
+                Some(0)
+            }
+            Msg::Timer(TIMER_WATCHDOG) => {
+                self.main.kill_timer(TIMER_WATCHDOG);
+                if self.awaiting_pick {
+                    // The UI Automation call never came back (an app that does
+                    // not answer). Its thread is left behind; a new one serves
+                    // the next pick.
+                    self.awaiting_pick = false;
+                    self.worker = Worker::spawn(self.main, WORKER_DONE);
+                    self.failed(&format!("UI Automation did not answer within {} s", WATCHDOG_MS / 1000));
+                    self.maybe_exit();
+                }
+                Some(0)
+            }
+            Msg::Timer(TIMER_CLIPBOARD) => {
+                self.retry_clipboard();
+                Some(0)
+            }
+            Msg::App { n: SHOW_PANEL, .. } => {
+                let (x, y) = desktop::cursor_pos();
+                self.show_panel(x, y);
+                Some(0)
+            }
+            Msg::TaskbarCreated => {
+                if let Some(t) = &self.tray {
+                    t.readd(&self.tray_tip());
                 }
                 Some(0)
             }
@@ -309,6 +357,7 @@ impl App {
                     self.awaiting_pick = true;
                     self.stop_picking();
                     self.worker.send(Job::Pick(x, y));
+                    self.main.set_timer(TIMER_WATCHDOG, WATCHDOG_MS);
                 }
             }
             HookEvent::Cancel => {
@@ -347,6 +396,11 @@ impl App {
                 }
             }
             Done::Pick(result) => {
+                if !self.awaiting_pick {
+                    // An answer that came after the watchdog gave up.
+                    return;
+                }
+                self.main.kill_timer(TIMER_WATCHDOG);
                 self.awaiting_pick = false;
                 match *result {
                     Ok(pick) => self.picked(pick),
@@ -370,7 +424,15 @@ impl App {
                 self.pending_exit = Some(0);
             }
             Mode::Tray => {
-                let copied = desktop::set_clipboard_text(self.main, &pick.to_markdown());
+                let markdown = pick.to_markdown();
+                let copied = desktop::set_clipboard_text(self.main, &markdown, self.config.clipboard_history);
+                if !copied {
+                    // Another program holds the clipboard: try again shortly,
+                    // from a timer (never by sleeping on this thread, which
+                    // also runs the hooks).
+                    self.clipboard_retry = Some((markdown, 5));
+                    self.main.set_timer(TIMER_CLIPBOARD, 150);
+                }
                 let (x, y) = (
                     (pick.rect.left + pick.rect.width / 2.0) as i32,
                     (pick.rect.top + pick.rect.height / 2.0) as i32,
@@ -380,7 +442,7 @@ impl App {
                     s.status = if copied {
                         "Markdown copied to the clipboard".into()
                     } else {
-                        "The clipboard was busy: use Copy Markdown".into()
+                        "The clipboard is busy; trying again".into()
                     };
                     s.push(pick, desktop::local_time_hms());
                 }
@@ -482,11 +544,34 @@ impl App {
         desktop::quit(0);
     }
 
+    fn retry_clipboard(&mut self) {
+        let Some((text, left)) = self.clipboard_retry.take() else {
+            self.main.kill_timer(TIMER_CLIPBOARD);
+            return;
+        };
+        let status = if desktop::set_clipboard_text(self.main, &text, self.config.clipboard_history) {
+            Some("Markdown copied to the clipboard")
+        } else if left > 1 {
+            self.clipboard_retry = Some((text, left - 1));
+            None
+        } else {
+            Some("The clipboard stayed busy: use Copy Markdown")
+        };
+        if let Some(status) = status {
+            self.main.kill_timer(TIMER_CLIPBOARD);
+            self.panel.borrow_mut().status = status.into();
+            if let Some(w) = self.panel_window {
+                w.invalidate();
+            }
+        }
+    }
+
     fn reload(&mut self) {
         let (config, problem) = Config::load();
         self.main.unregister_hotkey(HOTKEY_ID);
         self.hotkey_problem = problem;
-        self.hotkey = match Hotkey::parse(&config.hotkey) {
+        let hotkey_text = self.hotkey_override.clone().unwrap_or_else(|| config.hotkey.clone());
+        self.hotkey = match Hotkey::parse(&hotkey_text) {
             Ok(k) => Some(k),
             Err(e) => {
                 self.hotkey_problem = Some(format!("hotkey {e}"));
@@ -506,6 +591,8 @@ impl App {
             s.theme = crate::theme::resolve(&config.theme);
             s.theme_setting = config.theme.clone();
             s.hotkey = self.hotkey.map(|k| k.display()).unwrap_or_else(|| "The hotkey".into());
+            s.timeout_s = config.timeout_s;
+            s.clipboard_history = config.clipboard_history;
         }
         self.config = config;
         if let Some(t) = &self.tray {
@@ -530,6 +617,8 @@ pub fn show_one(pick: Pick, config: &Config) -> Result<(), String> {
     {
         let mut s = state.borrow_mut();
         s.close_quits = true;
+        s.timeout_s = config.timeout_s;
+        s.clipboard_history = config.clipboard_history;
         s.status = "Read with element-picker at (no interaction)".into();
         s.push(pick, desktop::local_time_hms());
     }

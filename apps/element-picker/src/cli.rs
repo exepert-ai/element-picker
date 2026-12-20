@@ -13,7 +13,7 @@ Usage:
   element-picker --version
 
 Tray options:
-  --hotkey <keys>   the hotkey, such as Ctrl+Shift+C (the default) or Ctrl+Alt+P
+  --hotkey <keys>   the hotkey: Ctrl+Alt+Shift+F12 by default, or for example Ctrl+Alt+P
 
 While picking: click picks (that click does not reach the app), Esc or a right
 click cancels, and picking stops by itself after the timeout (30 s by default).

@@ -301,6 +301,8 @@ pub enum Msg<'a> {
     /// The system's settings changed (for example light/dark mode).
     SettingChange,
     SetCursor,
+    /// Explorer restarted: add tray icons again.
+    TaskbarCreated,
 }
 
 /// Receives a window's messages. Return `Some(result)` when handled.
@@ -356,6 +358,12 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
     };
     let lp = lparam.0;
+    if msg == taskbar_created_message() {
+        if let Ok(mut h) = handler.try_borrow_mut() {
+            h.message(window, Msg::TaskbarCreated);
+        }
+        return LRESULT(0);
+    }
     let decoded = match msg {
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
@@ -605,38 +613,115 @@ pub fn dpi_at(x: i32, y: i32) -> u32 {
     if dx == 0 { 96 } else { dx }
 }
 
-/// Puts text on the clipboard. Returns false when the clipboard is busy.
-pub fn set_clipboard_text(owner: Window, text: &str) -> bool {
-    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-    let bytes = wide.len() * 2;
-    // SAFETY: the documented clipboard sequence. The global block is sized
-    // for the text, filled while locked, and owned by the clipboard once
-    // SetClipboardData succeeds.
+/// Hands `bytes` to the clipboard as `format`. The global block is freed
+/// here unless the clipboard took it.
+///
+/// # Safety
+/// The clipboard must be open (and emptied) by this thread.
+unsafe fn put_clipboard(format: u32, bytes: &[u8]) -> bool {
+    use windows::Win32::Foundation::{GlobalFree, HANDLE};
+    // SAFETY (caller): the clipboard is open. The block is sized for the
+    // bytes, filled while locked, and owned by the clipboard once
+    // SetClipboardData succeeds; otherwise it is freed.
     unsafe {
-        let mut opened = false;
-        for _ in 0..10 {
-            if OpenClipboard(Some(owner.hwnd())).is_ok() {
-                opened = true;
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        if !opened {
+        let Ok(mem) = GlobalAlloc(GMEM_MOVEABLE, bytes.len().max(1)) else {
+            return false;
+        };
+        let dst = GlobalLock(mem) as *mut u8;
+        if dst.is_null() {
+            let _ = GlobalFree(Some(mem));
             return false;
         }
-        let mut ok = false;
-        if EmptyClipboard().is_ok()
-            && let Ok(mem) = GlobalAlloc(GMEM_MOVEABLE, bytes)
-        {
-            let dst = GlobalLock(mem) as *mut u16;
-            if !dst.is_null() {
-                std::ptr::copy_nonoverlapping(wide.as_ptr(), dst, wide.len());
-                let _ = GlobalUnlock(mem);
-                ok = SetClipboardData(CF_UNICODETEXT.0 as u32, Some(windows::Win32::Foundation::HANDLE(mem.0))).is_ok();
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
+        let _ = GlobalUnlock(mem);
+        if SetClipboardData(format, Some(HANDLE(mem.0))).is_ok() {
+            true
+        } else {
+            let _ = GlobalFree(Some(mem));
+            false
+        }
+    }
+}
+
+/// Puts text on the clipboard, marked so that Windows does not upload it to
+/// the cloud clipboard, and (unless `history` is true) does not keep it in
+/// the clipboard history (Win+V). One attempt, no waiting: it returns false
+/// when another program holds the clipboard, and the caller may try again.
+pub fn set_clipboard_text(owner: Window, text: &str, history: bool) -> bool {
+    use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let bytes: Vec<u8> = wide.iter().flat_map(|u| u.to_le_bytes()).collect();
+    let zero = 0u32.to_le_bytes();
+    // SAFETY: open, empty, fill and close the clipboard on this thread;
+    // put_clipboard frees what the clipboard does not take.
+    unsafe {
+        if OpenClipboard(Some(owner.hwnd())).is_err() {
+            return false;
+        }
+        let mut ok = EmptyClipboard().is_ok() && put_clipboard(CF_UNICODETEXT.0 as u32, &bytes);
+        if ok {
+            let cloud = RegisterClipboardFormatW(w!("CanUploadToCloudClipboard"));
+            if cloud != 0 {
+                ok &= put_clipboard(cloud, &zero);
+            }
+            if !history {
+                let hist = RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory"));
+                if hist != 0 {
+                    ok &= put_clipboard(hist, &zero);
+                }
             }
         }
         let _ = CloseClipboard();
         ok
+    }
+}
+
+/// The message Explorer broadcasts when the taskbar is created again (after
+/// Explorer restarts): tray icons must be added anew.
+pub fn taskbar_created_message() -> u32 {
+    use std::sync::OnceLock;
+    static MSG: OnceLock<u32> = OnceLock::new();
+    // SAFETY: plain call with a static string.
+    *MSG.get_or_init(|| unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) })
+}
+
+/// One running copy per user session: holding the named mutex.
+pub struct SingleInstance(windows::Win32::Foundation::HANDLE);
+
+impl SingleInstance {
+    /// Takes the name, or returns None when another process holds it.
+    pub fn acquire(name: &str) -> Option<SingleInstance> {
+        use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+        use windows::Win32::System::Threading::CreateMutexW;
+        // SAFETY: creates (or opens) a named mutex; the handle is closed in Drop.
+        unsafe {
+            let handle = CreateMutexW(None, true, &HSTRING::from(name)).ok()?;
+            if GetLastError() == ERROR_ALREADY_EXISTS {
+                let _ = windows::Win32::Foundation::CloseHandle(handle);
+                return None;
+            }
+            Some(SingleInstance(handle))
+        }
+    }
+}
+
+impl Drop for SingleInstance {
+    fn drop(&mut self) {
+        // SAFETY: closes the handle opened in `acquire`.
+        unsafe {
+            let _ = windows::Win32::Foundation::CloseHandle(self.0);
+        }
+    }
+}
+
+/// A top-level window of this app's class with this title, in any process
+/// of this session (to wake a copy that is already running).
+pub fn find_app_window(title: &str) -> Option<Window> {
+    // SAFETY: plain lookup with NUL-terminated strings.
+    unsafe {
+        FindWindowW(w!("ElementPickerWindow"), &HSTRING::from(title))
+            .ok()
+            .map(Window::from_hwnd)
     }
 }
 

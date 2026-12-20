@@ -39,6 +39,10 @@ pub struct State {
     pub hotkey: String,
     /// Closing the panel ends the program (`element-picker at … --panel`).
     pub close_quits: bool,
+    /// Seconds a pick runs before it stops by itself.
+    pub timeout_s: u32,
+    /// Copies may enter the Windows clipboard history.
+    pub clipboard_history: bool,
     hover: Option<Hit>,
     scroll: i32,
     content_h: i32,
@@ -56,6 +60,8 @@ impl State {
             theme_setting: theme_setting.to_string(),
             hotkey: hotkey.to_string(),
             close_quits: false,
+            timeout_s: crate::cli::DEFAULT_TIMEOUT_S,
+            clipboard_history: false,
             hover: None,
             scroll: 0,
             content_h: 0,
@@ -126,7 +132,7 @@ impl Handler for PanelHandler {
                         let pick = &s.entries[s.selected].pick;
                         let text = if json { pick.to_json() } else { pick.to_markdown() };
                         let what = if json { "JSON" } else { "Markdown" };
-                        s.status = if set_clipboard_text(window, &text) {
+                        s.status = if set_clipboard_text(window, &text, s.clipboard_history) {
                             format!("{what} copied to the clipboard")
                         } else {
                             "The clipboard is busy; try again".to_string()
@@ -259,8 +265,8 @@ fn paint(s: &mut State, p: &mut Painter, dpi: u32) {
         p.text(l.pad, y, "No picks yet.", Font::ui_bold(l.px(14.0)), t.ink);
         y += l.px(26.0);
         let text = format!(
-            "Press {} and point at any control: a frame and a tag follow the pointer. Click to pick it; the click does not reach the app. Esc or a right click cancels, and picking stops by itself after 30 seconds.",
-            s.hotkey
+            "Press {} and point at any control: a frame and a tag follow the pointer. Click to pick it; the click does not reach the app. Esc or a right click cancels, and picking stops by itself after {} seconds. Apps running as administrator are out of reach (Windows shows element-picker neither their clicks nor their controls) unless element-picker runs as administrator too.",
+            s.hotkey, s.timeout_s
         );
         paragraph(p, &l, (t.muted, ui), &mut y, (l.pad, w - 2 * l.pad), &text);
     } else {
@@ -406,7 +412,10 @@ fn paint(s: &mut State, p: &mut Painter, dpi: u32) {
             y += row_h;
         }
         y += l.px(10.0);
-        let hint = format!("{} picks again. Esc or a right click cancels a pick.", s.hotkey);
+        let hint = format!(
+            "{} picks again. Esc or a right click cancels a pick. Apps running as administrator are out of reach unless element-picker runs as administrator too.",
+            s.hotkey
+        );
         paragraph(
             p,
             &l,

@@ -31,6 +31,22 @@ fn fill_tip(data: &mut NOTIFYICONDATAW, tip: &str) {
 }
 
 impl Tray {
+    /// Adds the icon again after Explorer restarted (`Msg::TaskbarCreated`).
+    pub fn readd(&self, tip: &str) -> bool {
+        let mut data = NOTIFYICONDATAW {
+            cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+            hWnd: self.window.hwnd(),
+            uID: 1,
+            uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
+            uCallbackMessage: TRAY_MESSAGE,
+            hIcon: self.icon,
+            ..Default::default()
+        };
+        fill_tip(&mut data, tip);
+        // SAFETY: passes a filled-in, correctly sized struct.
+        unsafe { Shell_NotifyIconW(NIM_ADD, &data).as_bool() }
+    }
+
     /// Adds the icon; clicks arrive at `window` as `Msg::Tray`.
     pub fn add(window: Window, tip: &str) -> Option<Tray> {
         let icon = make_icon(32)?;

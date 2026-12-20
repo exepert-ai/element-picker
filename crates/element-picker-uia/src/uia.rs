@@ -76,19 +76,49 @@ const MAX_DEPTH: usize = 40;
 /// that owns windows you might point at (UI Automation calls back into
 /// them): the app runs it on a worker thread.
 pub struct Uia {
+    // Fields drop in this order: the interfaces first, then the COM guard,
+    // so CoUninitialize never runs while an interface is still held.
     automation: IUIAutomation,
     walker: IUIAutomationTreeWalker,
     root: IUIAutomationElement,
-    com_owned: bool,
+    _com: ComGuard,
 }
 
-impl Uia {
-    pub fn new() -> Result<Self> {
+/// Balances a successful CoInitializeEx on the thread that made it.
+struct ComGuard {
+    owned: bool,
+    _not_send: std::marker::PhantomData<*const ()>,
+}
+
+impl ComGuard {
+    fn new() -> ComGuard {
         // SAFETY: plain COM initialisation of the calling thread. S_OK and
         // S_FALSE must be balanced by CoUninitialize (done in Drop); any
         // other result (such as an STA already set up) is not ours to undo.
         let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        let com_owned = hr.is_ok();
+        ComGuard {
+            owned: hr.is_ok(),
+            _not_send: std::marker::PhantomData,
+        }
+    }
+}
+
+impl Drop for ComGuard {
+    fn drop(&mut self) {
+        if self.owned {
+            // SAFETY: balances the successful CoInitializeEx in `new`, on the
+            // same thread (the guard is neither Send nor Sync), after every
+            // interface made under it has been released.
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
+impl Uia {
+    pub fn new() -> Result<Self> {
+        // Made first, so an early return below drops it last and still
+        // balances the initialisation.
+        let com = ComGuard::new();
         // SAFETY: creates the documented in-process UI Automation object.
         let automation: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }?;
         // SAFETY: COM calls on a valid interface.
@@ -97,7 +127,7 @@ impl Uia {
             automation,
             walker,
             root,
-            com_owned,
+            _com: com,
         })
     }
 
@@ -175,16 +205,6 @@ impl Uia {
                 .push(format!("The path shows the {MAX_DEPTH} nearest ancestors only."));
         }
         Ok(pick)
-    }
-}
-
-impl Drop for Uia {
-    fn drop(&mut self) {
-        if self.com_owned {
-            // SAFETY: balances the successful CoInitializeEx in `new`, on the
-            // same thread (Uia is neither Send nor Sync).
-            unsafe { CoUninitialize() };
-        }
     }
 }
 
